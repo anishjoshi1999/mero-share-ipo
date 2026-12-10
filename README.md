@@ -1,170 +1,293 @@
-# MeroShare IPO Automation (Experimental / Educational)
-
-⚠️ **Disclaimer:**  
-This software demonstrates how HTTP requests can be used to interact with MeroShare's APIs to apply for IPOs. **Using it with real accounts may violate MeroShare Terms of Service** and could result in account suspension, financial loss, or legal consequences.
-
-This project is intended for **educational purposes only**:
-
-- Learn how HTTP requests and workflows can be automated with Node.js
-- Study API interaction patterns
-- Test improvements or modifications in **sandbox or dummy environments**
-
-Do **not** use real credentials unless you fully understand the risks and accept all consequences.
-
----
-
 # mero-share-ipo
 
-Effortlessly automate your IPO applications on Nepal's MeroShare platform with Node.js. This package provides a robust, developer-friendly API for interacting with MeroShare's backend, leveraging modern JavaScript best practices such as async/await for clean, readable code.
+A Node.js client for exploring selected MeroShare API workflows, including IPO listing, BO account lookup, application reporting, and an IPO application request.
 
-GitHub Repository: [anishjoshi1999/mero-share-ipo](https://github.com/anishjoshi1999/mero-share-ipo)
+- **npm package (published version 1.1.0):** [View mero-share-ipo 1.1.0 on npmx](https://npmx.dev/package/mero-share-ipo/v/1.1.0)
+- **Source repository:** [anishjoshi1999/mero-share-ipo](https://github.com/anishjoshi1999/mero-share-ipo)
+- **Issues and feature requests:** [GitHub Issues](https://github.com/anishjoshi1999/mero-share-ipo/issues)
 
-## Features
+> [!WARNING]
+> **Experimental / educational software. Not an official CDSC or MeroShare product.**
+>
+> This package communicates with undocumented MeroShare service endpoints. Those endpoints, request fields, authentication behavior, and response formats can change without notice. Automated access or application submission may be restricted by MeroShare/CDSC terms or applicable rules. Confirm that your intended use is permitted before using it.
+>
+> The application method sends a state-changing request. Do not run it casually or assume that an HTTP success response proves an application was accepted. Verify the final application status in the official MeroShare interface. You are responsible for protecting your account and complying with applicable requirements.
 
-- End-to-end automation of the MeroShare IPO application process
-- Modern async/await API via the `MeroShareClient` class
-- Secure credential management via environment variables
-- Comprehensive error handling and informative logging
-- Designed for reliability and maintainability
+## Package and source versions
+
+The npmx link above intentionally points to the **published 1.1.0 package page**. The repository's current `package.json` identifies the checked-in source as version `1.1.1`. These are distinct references: the repository source version must not be assumed to be identical to the contents of the published 1.1.0 artifact. Use the npmx version page when inspecting the published package, and GitHub when reviewing the current source.
+
+## What is implemented
+
+The current source exports a CommonJS `MeroShareClient` class and implements:
+
+- DP code lookup to obtain a MeroShare client ID.
+- Login and in-memory authorization-token handling.
+- Applicable IPO listing (page 1, up to 10 records).
+- BO account detail retrieval.
+- An IPO application submission request.
+- IPO application report retrieval (page 1, up to 200 records).
+- Detail retrieval for an individual application report.
+
+The client uses Node.js built-in `fetch`. It does not use browser automation.
+
+## Requirements
+
+- Node.js 18 or later (global `fetch` is used).
+- npm.
+- Network access to the MeroShare service.
+- A MeroShare account and the account information needed for the operations you choose to call.
 
 ## Installation
 
-Install via npm:
+Install the published package:
 
 ```bash
 npm install mero-share-ipo
 ```
 
-## Getting Started
+Inspect or run the repository source:
 
-First, create a `.env` file in your project root and add your MeroShare credentials:
+```bash
+git clone https://github.com/anishjoshi1999/mero-share-ipo.git
+cd mero-share-ipo
+npm install
+```
+
+## Configuration
+
+For local development, create a `.env` file in your project root. Do not commit it; the repository's `.gitignore` excludes `.env`.
 
 ```env
-MERO_SHARE_USERNAME=your_username
-MERO_SHARE_PASSWORD=your_password
-DP_ID=your_dp_id # Broker/DP code
-TARGET_SCRIPT=IPO_SCRIPT
+MERO_SHARE_USERNAME=your_meroshare_username
+MERO_SHARE_PASSWORD=your_meroshare_password
+DP_ID=your_depository_participant_code
+
+# Used only by the corresponding methods:
 BOID=your_boid
-CRN=your_crn
-APPLIED_KITTA=10
+CRN_NUMBER=your_crn
 PIN=your_transaction_pin
+SCRIPT=target_company_script
+APPLIED_KITTA=10
 ```
 
-### Example Usage
+The package constructor reads values passed to it; it does not load `.env` by itself. In your application, install and initialize dotenv if you want to load environment variables from a file:
 
-```javascript
+```bash
+npm install dotenv
+```
+
+Never commit credentials, BOID, CRN, transaction PIN, or authorization tokens. Do not print them in logs or include them in screenshots or issue reports. Use a secrets manager for deployed applications.
+
+## Getting started
+
+The repository's `index.js` exports the class directly. Use this CommonJS import:
+
+```js
 require("dotenv").config();
-const { MeroShareClient } = require("mero-share-ipo");
+const MeroShareClient = require("mero-share-ipo");
 
-(async () => {
-  const client = new MeroShareClient({
-    username: process.env.MERO_SHARE_USERNAME,
-    password: process.env.MERO_SHARE_PASSWORD,
-    dpId: process.env.DP_ID,
-  });
-
-  try {
-    console.log("🔑 Logging in...");
-    await client.login();
-
-    // 1️⃣ Fetch all available IPOs
-    console.log("\n📈 Fetching available IPOs...");
-    const ipos = await client.fetchIPOs();
-    ipos.forEach((ipo, index) => {
-      console.log(
-        `${index + 1}. ${ipo.companyName} (${ipo.scrip}) - companyShareId: ${
-          ipo.companyShareId
-        }`
-      );
-    });
-
-    // 2️⃣ Fetch BO details
-    console.log("\n🏦 Fetching BO details...");
-    const boData = await client.fetchBODetails(client.dpId);
-    console.log(boData);
-
-    // 3️⃣ Apply for an IPO (example: first IPO in the list)
-    if (ipos.length > 0) {
-      const targetIPO = ipos[0];
-      console.log(
-        `\n✉️ Applying for IPO: ${targetIPO.companyName} (${targetIPO.scrip})`
-      );
-
-      const appliedIPO = await client.applyForIPO({
-        targetScript: targetIPO.scrip,
-        boid: client.dpId,
-        crnNumber: "1234567890", // replace with actual CRN
-        appliedKitta: "10", // number of shares
-        pin: "0000", // transaction PIN
-      });
-      console.log("Application Response:", appliedIPO);
-    }
-
-    // 4️⃣ Fetch all IPO application reports
-    console.log("\n📋 Fetching all IPO application reports...");
-    const reports = await client.fetchApplicationReports();
-    reports.forEach((r) => {
-      console.log(
-        `${r.scrip} - ${r.companyName} - applicantFormId: ${r.applicantFormId} - Applied: ${r.appliedKitta} - Received: ${r.receivedKitta} - Status: ${r.statusName}`
-      );
-    });
-
-    // 5️⃣ Fetch detailed info for each IPO application
-    console.log("\n🔍 Fetching detailed IPO application status...");
-    for (const report of reports) {
-      const detail = await client.fetchApplicationDetail(
-        report.applicantFormId
-      );
-      console.log(
-        `\n📌 ${report.scrip} - ${report.companyName}\n` +
-          `ApplicantFormId: ${detail.applicantFormId}\n` +
-          `Applied Kitta: ${detail.appliedKitta}\n` +
-          `Received Kitta: ${detail.receivedKitta}\n` +
-          `Status: ${detail.statusName}\n` +
-          `Stage: ${detail.stageName}\n` +
-          `Remarks: ${detail.reasonOrRemark || detail.meroshareRemark}`
-      );
-    }
-
-    console.log("\n✅ All actions completed successfully!");
-  } catch (err) {
-    console.error("❌ Error:", err.message);
-  }
-})();
+const client = new MeroShareClient({
+  username: process.env.MERO_SHARE_USERNAME,
+  password: process.env.MERO_SHARE_PASSWORD,
+  dpId: process.env.DP_ID,
+});
 ```
 
-## API
+### Authenticate
 
-### `MeroShareClient`
+```js
+async function main() {
+  await client.login();
+  console.log("Login completed.");
+}
 
-Create a new client:
+main().catch((error) => {
+  console.error("MeroShare request failed:", error.message);
+  process.exitCode = 1;
+});
+```
+
+### List applicable IPOs
+
+```js
+const ipos = await client.fetchIPOs();
+
+for (const ipo of ipos) {
+  console.log({
+    companyName: ipo.companyName,
+    scrip: ipo.scrip,
+    companyShareId: ipo.companyShareId,
+  });
+}
+```
+
+The current implementation requests only page 1 with a page size of 10. Pagination is not implemented. Returned records are service response objects, so their shape may change.
+
+### Retrieve BO details
+
+```js
+const boDetails = await client.fetchBODetails(process.env.BOID);
+console.log(boDetails);
+```
+
+Treat the returned account and bank details as sensitive. Avoid logging the full object in production.
+
+### Submit an IPO application
+
+**This operation submits a live, state-changing request; it is not a preview or dry run.** Review the implementation and confirm that the request fields are valid for the current service before considering it.
+
+```js
+const result = await client.applyForIPO({
+  targetScript: process.env.SCRIPT,
+  boid: process.env.BOID,
+  crnNumber: process.env.CRN_NUMBER,
+  appliedKitta: process.env.APPLIED_KITTA || "10",
+  pin: process.env.PIN,
+});
+
+// Verify the actual application status in the official MeroShare interface.
+```
+
+Important source limitation: in the current implementation, the application payload assigns `boid: this.username`, even though `applyForIPO()` accepts a `boid` argument and BO details also return a BOID. This is an apparent implementation inconsistency and must be resolved and tested before relying on application submission. Do not assume this example is safe for a real transaction.
+
+The method defaults `appliedKitta` to the string `"10"`. Pass an explicit value and independently verify the issue's permitted quantity and eligibility requirements.
+
+### Retrieve application reports
+
+```js
+const reports = await client.fetchApplicationReports();
+
+for (const report of reports) {
+  console.log({
+    scrip: report.scrip,
+    companyName: report.companyName,
+    applicantFormId: report.applicantFormId,
+    appliedKitta: report.appliedKitta,
+    receivedKitta: report.receivedKitta,
+    status: report.statusName,
+  });
+}
+```
+
+The current implementation requests page 1 with a page size of 200; it does not paginate.
+
+### Retrieve application details
+
+```js
+const detail = await client.fetchApplicationDetail(applicantFormId);
+
+console.log({
+  applicantFormId: detail.applicantFormId,
+  appliedKitta: detail.appliedKitta,
+  receivedKitta: detail.receivedKitta,
+  status: detail.statusName,
+  stage: detail.stageName,
+  remark: detail.reasonOrRemark || detail.meroshareRemark,
+});
+```
+
+Use an `applicantFormId` obtained from an application report.
+
+## API reference
+
+Create a client with:
 
 ```js
 const client = new MeroShareClient({ username, password, dpId });
 ```
 
-#### Methods
+| Method | Parameters | Purpose |
+| --- | --- | --- |
+| `login()` | None | Resolves the DP code and authenticates. |
+| `fetchIPOs()` | None | Returns applicable IPO records from the first page (up to 10). |
+| `fetchBODetails(boid)` | `boid` | Retrieves BO account details. |
+| `applyForIPO(options)` | `targetScript`, `boid`, `crnNumber`, `appliedKitta`, `pin` | Sends an IPO application request. State-changing; see warning above. |
+| `fetchApplicationReports()` | None | Returns application reports from the first page (up to 200). |
+| `fetchApplicationDetail(applicantFormId)` | `applicantFormId` | Retrieves one application's detail. |
 
-- `login()` – Authenticates and stores the session token
-- `applyForIPO({ targetScript, boid, crnNumber, appliedKitta, pin })` – Applies for an IPO
-- `fetchIPOs()` – Lists currently applicable IPOs
-- `fetchBODetails(boid)` – Gets BO account details
-- `fetchApplicationReports()` – Lists your IPO application reports
-- `fetchApplicationDetail(applicantFormId)` – Gets details for a specific application
+All public methods are asynchronous and return Promises. Authenticated requests use the internal `authFetch()` helper. It logs in when no token is present and retries once after an HTTP 401 response. There is no general retry/backoff policy for network failures or other HTTP status codes.
 
-#### Example: Fetch IPOs
+### Error handling
+
+Handle rejected Promises with `try/catch`:
 
 ```js
-const ipos = await client.fetchIPOs();
-console.log(ipos);
+try {
+  await client.login();
+  const ipos = await client.fetchIPOs();
+  console.log(`Retrieved ${ipos.length} IPO records.`);
+} catch (error) {
+  // Never log credentials, PINs, BO details, or authorization headers.
+  console.error("Request failed:", error.message);
+}
 ```
 
-## Professional Notes
+The implementation throws errors for unsuccessful HTTP responses and login failures. Error messages may contain status codes or service-provided messages. Do not assume every error response contains valid JSON.
 
-- This package is built with reliability and security in mind. All network requests are handled asynchronously, and sensitive data is never logged.
-- Error messages are designed to be clear and actionable for developers.
-- Contributions and suggestions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
+## Repository structure
+
+```text
+mero-share-ipo/
+├── index.js             # CommonJS package entry point
+├── src/
+│   └── meroShare.js     # MeroShareClient implementation
+├── test.js              # Live integration/example script
+├── package.json
+├── package-lock.json
+├── README.md
+├── ROADMAP.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── CODE_OF_CONDUCT.md
+└── LICENSE
+```
+
+## Development and tests
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+The package currently defines:
+
+```bash
+npm test
+```
+
+**Caution:** `test.js` is a live integration/example script, not an isolated unit-test suite. It attempts to authenticate using environment variables and may submit an IPO application when an applicable IPO is found. Review the script before running it; do not execute it casually with a real account. The repository does not yet contain mocked API tests that safely cover success and failure cases.
+
+## Known limitations
+
+- Relies on undocumented endpoints and response structures that can change without notice.
+- No pagination for IPOs or application reports.
+- No configurable request timeout or cancellation support.
+- No general retry/backoff policy for transient errors.
+- No input validation for credentials, BOID, CRN, PIN, script, or share quantity.
+- Authorization token is stored in memory; there is no explicit logout/session invalidation method.
+- Console logging is used instead of an injectable structured logger.
+- The application payload currently uses `this.username` for its `boid` field; this requires correction and tests.
+- The existing test script performs live integration actions rather than isolated automated tests.
+
+## Security and responsible use
+
+- Keep passwords, BOID, CRN, transaction PIN, and tokens private.
+- Do not commit secrets or expose them in logs, screenshots, support requests, or pull requests.
+- Avoid running this package on shared or untrusted machines.
+- Confirm that automated access and any state-changing action are permitted before use.
+- Verify every submitted application through the official MeroShare interface.
+- Report security vulnerabilities privately using the process in [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Changes to API behavior should include tests and corresponding documentation updates.
+
+## Future development
+
+See [ROADMAP.md](ROADMAP.md) for proposed improvements, priorities, and acceptance criteria. Roadmap items are plans, not existing capabilities or guarantees.
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
